@@ -26,7 +26,9 @@
 
 #include <sys/ioctl.h>
 #include <fcntl.h>
+#if !defined(__HAIKU__)
 #include <linux/fb.h>
+#endif
 
 #include "ddi_decode_functions.h"
 #include "media_libva_util_next.h"
@@ -1240,6 +1242,11 @@ int32_t DdiDecodeFunctions::GetDisplayInfo(VADriverContextP ctx)
 
     PDDI_MEDIA_CONTEXT mediaDrvCtx = GetMediaContext(ctx);
     int32_t fd  = -1;
+#if defined(__HAIKU__)
+    /* Haiku has no Linux frame buffer device: the default size below */
+    struct { uint32_t xres, yres; } vsinfo = { 0, 0 };
+    (void)fd;
+#else
     struct fb_var_screeninfo vsinfo;
     vsinfo.xres = 0;
     vsinfo.yres = 0;
@@ -1258,6 +1265,7 @@ int32_t DdiDecodeFunctions::GetDisplayInfo(VADriverContextP ctx)
         DDI_CODEC_NORMALMESSAGE("GetDisplayInfo: cannot open device!\n");
     }
 
+#endif
     if (vsinfo.xres <= 0 || vsinfo.yres <= 0)
     {
         vsinfo.xres = 1280;

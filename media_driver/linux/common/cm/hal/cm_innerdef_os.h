@@ -36,7 +36,11 @@
 #include "mos_os.h"
 #include "media_libva_common.h"
 #include <sys/types.h>
+#if defined(__HAIKU__)
+#include <OS.h>
+#else
 #include <sys/syscall.h>
+#endif
 #include <unistd.h>
 
 
@@ -86,5 +90,9 @@ inline void GetLocalTime(PSYSTEMTIME psystime)
 #endif
 
 #define CmGetCurProcessId() getpid()
+#if defined(__HAIKU__)
+#define CmGetCurThreadId()  find_thread(NULL)
+#else
 #define CmGetCurThreadId()  syscall(SYS_gettid)
+#endif
 

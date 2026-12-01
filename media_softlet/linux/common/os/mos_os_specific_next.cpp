@@ -30,7 +30,11 @@
 #include <stdlib.h>
 
 #include <sys/ipc.h>
+#if defined(__HAIKU__)
+#include "mos_shm_haiku.h"
+#else
 #include <sys/shm.h>
+#endif
 #include <sys/sem.h>
 #include <sys/types.h>
 

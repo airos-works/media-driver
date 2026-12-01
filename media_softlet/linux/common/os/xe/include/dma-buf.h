@@ -20,7 +20,11 @@
 #ifndef _DMA_BUF_UAPI_H_
 #define _DMA_BUF_UAPI_H_
 
+#if defined(__HAIKU__)
+#include "drm.h"	/* the __u types and Linux's ioctl numbers */
+#else
 #include <linux/types.h>
+#endif
 
 /**
  * struct dma_buf_sync - Synchronize with CPU access.

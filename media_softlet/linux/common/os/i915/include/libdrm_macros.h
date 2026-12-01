@@ -42,7 +42,29 @@
 
 #include <sys/mman.h>
 
-#if defined(ANDROID) && !defined(__LP64__)
+#if defined(__HAIKU__)
+
+#include <sys/types.h>
+
+/* Haiku cannot mmap() a device: buffer objects are mapped at the fake offset
+ * of GEM_MMAP_OFFSET (or GEM_MMAP_GTT) with DRM_HAIKU_IOCTL_MAP and unmapped
+ * by their address with DRM_HAIKU_IOCTL_UNMAP (xf86drm.c). */
+#if defined(__cplusplus)
+extern "C" {
+#endif
+void *mos_haiku_mmap(void *addr, size_t length, int prot, int flags, int fd,
+                     off_t offset);
+int mos_haiku_munmap(void *addr, size_t length);
+#if defined(__cplusplus)
+}
+#endif
+
+#  define drm_mmap(addr, length, prot, flags, fd, offset) \
+              mos_haiku_mmap(addr, length, prot, flags, fd, offset)
+#  define drm_munmap(addr, length) \
+              mos_haiku_munmap(addr, length)
+
+#elif defined(ANDROID) && !defined(__LP64__)
 #include <errno.h> /* for EINVAL */
 
 extern "C" void *__mmap2(void *, size_t, int, int, int, size_t);

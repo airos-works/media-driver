@@ -36,7 +36,9 @@
 #include <X11/Xutil.h>
 #endif
 
+#if !defined(__HAIKU__)
 #include <linux/fb.h>
+#endif
 
 #include "media_libva.h"
 

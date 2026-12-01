@@ -47,7 +47,9 @@
 #include <signal.h>
 #include <time.h>
 #include <sys/types.h>
+#if !defined(__HAIKU__)
 #include <sys/sysmacros.h>
+#endif
 #include <sys/stat.h>
 #define stat_t struct stat
 #include <sys/ioctl.h>
@@ -66,6 +68,11 @@
 //#include "xf86drmCSC.h"
 #include "libdrm_macros.h"
 #include "i915_drm.h"
+#if defined(__HAIKU__)
+#include <OS.h>
+#include <pthread.h>
+#include "drm_haiku.h"
+#endif
 
 #if defined(__FreeBSD__) || defined(__FreeBSD_kernel__) || defined(__DragonFly__)
 #define DRM_MAJOR 145
@@ -177,6 +184,81 @@ drmIoctl(int fd, unsigned long request, void *arg)
 {
     return mosdrmIoctl(fd,request,arg);
 }
+
+#if defined(__HAIKU__)
+/* Haiku cannot mmap() a device (see libdrm_macros.h): the team's mappings of
+ * buffer objects, by address, as libdrm's drmHaikuMmap() keeps them. */
+struct mos_haiku_mapping {
+    struct mos_haiku_mapping *next;
+    void *address;
+    int fd;
+    area_id area;
+};
+
+static struct mos_haiku_mapping *mos_haiku_mappings;
+static pthread_mutex_t mos_haiku_mappings_lock = PTHREAD_MUTEX_INITIALIZER;
+
+void *mos_haiku_mmap(void *addr, size_t length, int prot, int flags, int fd,
+                     off_t offset)
+{
+    struct mos_haiku_mapping *mapping;
+    struct drm_haiku_map map;
+
+    mapping = (struct mos_haiku_mapping *)malloc(sizeof(*mapping));
+    if (mapping == nullptr) {
+        errno = ENOMEM;
+        return MAP_FAILED;
+    }
+    memset(&map, 0, sizeof(map));
+    map.offset = offset;
+    map.size = (length + B_PAGE_SIZE - 1) & ~(size_t)(B_PAGE_SIZE - 1);
+    map.flags = (prot & PROT_WRITE) ? DRM_HAIKU_MAP_WRITE : 0;
+    map.address = (flags & MAP_FIXED) ? (uintptr_t)addr : 0;
+    if (drmIoctl(fd, DRM_HAIKU_IOCTL_MAP, &map)) {
+        free(mapping);
+        return MAP_FAILED;
+    }
+    mapping->address = (void *)(uintptr_t)map.address;
+    mapping->fd = fd;
+    mapping->area = map.area;
+    pthread_mutex_lock(&mos_haiku_mappings_lock);
+    mapping->next = mos_haiku_mappings;
+    mos_haiku_mappings = mapping;
+    pthread_mutex_unlock(&mos_haiku_mappings_lock);
+    return mapping->address;
+}
+
+int mos_haiku_munmap(void *addr, size_t length)
+{
+    struct mos_haiku_mapping **link, *mapping = nullptr;
+    struct drm_haiku_unmap unmap;
+
+    pthread_mutex_lock(&mos_haiku_mappings_lock);
+    for (link = &mos_haiku_mappings; *link != nullptr; link = &(*link)->next) {
+        if ((*link)->address == addr) {
+            mapping = *link;
+            *link = mapping->next;
+            break;
+        }
+    }
+    pthread_mutex_unlock(&mos_haiku_mappings_lock);
+    if (mapping == nullptr)
+        return munmap(addr, length);
+
+    memset(&unmap, 0, sizeof(unmap));
+    unmap.address = (uintptr_t)addr;
+    if (drmIoctl(mapping->fd, DRM_HAIKU_IOCTL_UNMAP, &unmap)) {
+        /* the file was closed (and its mappings with it) or is another one
+         * by now: the area is the team's to delete */
+        area_info info;
+        if (get_area_info(mapping->area, &info) == B_OK
+            && info.address == addr)
+            delete_area(mapping->area);
+    }
+    free(mapping);
+    return 0;
+}
+#endif /* __HAIKU__ */
 #if defined(__cplusplus)
 }
 #endif

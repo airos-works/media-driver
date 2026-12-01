@@ -39,7 +39,14 @@
 #include <limits.h>
 #include <signal.h>
 #include <time.h>
+#if defined(__HAIKU__)
+/* Haiku: no device numbers (and no sysfs): drmGetDevice() finds no device */
+#include <sys/types.h>
+#define major(dev) ((unsigned int)(((dev) >> 8) & 0xfff))
+#define minor(dev) ((unsigned int)(((dev) & 0xff) | (((dev) >> 12) & 0xfff00)))
+#else
 #include <sys/sysmacros.h>   //<sys/types.h>
+#endif
 #include <sys/stat.h>
 #define stat_t struct stat
 #include <sys/ioctl.h>

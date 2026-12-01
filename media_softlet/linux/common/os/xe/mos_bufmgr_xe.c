@@ -37,7 +37,9 @@
 #include <unistd.h>
 #include <sys/wait.h>
 #include <sys/types.h>
+#if !defined(__HAIKU__)
 #include <sys/syscall.h>
+#endif
 #include <sys/utsname.h>
 #include <termios.h>
 #ifndef ETIME
